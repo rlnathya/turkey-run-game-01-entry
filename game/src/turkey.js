@@ -22,6 +22,8 @@ export class Turkey {
     this.runCycle = 0;
     this.invulnerableTimer = 0;
     this.squash = 0;
+    this.costume = 'headband'; // headband | pilgrim | chef | hero
+    this.dashTimer = 0; // >0 while a Gobble Dash is carrying Tom forward
   }
 
   get width() {
@@ -86,6 +88,7 @@ export class Turkey {
 
     this.ducking = duckHeld && this.onGround;
     this.runCycle += dt * (scrollSpeed / 34);
+    this.dashTimer = Math.max(0, this.dashTimer - dt);
     this.squash *= Math.pow(0.02, dt);
     if (Math.abs(this.squash) < 0.01) this.squash = 0;
 
@@ -116,6 +119,39 @@ export class Turkey {
 
     const legSwing = this.onGround ? Math.sin(this.runCycle * 2) * 14 : 8;
     const airTuck = this.onGround ? 0 : -10;
+
+    // A dash leaves golden speed lines streaking past Tom.
+    if (this.dashTimer > 0) {
+      ctx.strokeStyle = 'rgba(255, 210, 63, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 4; i++) {
+        const ly = -70 + i * 22 + Math.sin(this.runCycle * 6 + i) * 4;
+        ctx.beginPath();
+        ctx.moveTo(-58 - i * 8, ly);
+        ctx.lineTo(-96 - i * 8, ly);
+        ctx.stroke();
+      }
+    }
+
+    // The hero cape billows behind everything else on the bird.
+    if (this.costume === 'hero') {
+      const billow = Math.sin(this.runCycle * 2) * 6 + (this.dashTimer > 0 ? 14 : 0);
+      ctx.fillStyle = '#c1272d';
+      ctx.beginPath();
+      ctx.moveTo(-18, -72);
+      ctx.quadraticCurveTo(-58, -58 + billow, -52, -6);
+      ctx.quadraticCurveTo(-34, -22, -22, -18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e63946';
+      ctx.beginPath();
+      ctx.moveTo(-18, -72);
+      ctx.quadraticCurveTo(-48, -56 + billow, -44, -14);
+      ctx.quadraticCurveTo(-30, -26, -22, -20);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // Legs: two orange sticks mid-stride.
     ctx.strokeStyle = '#e8862e';
@@ -200,9 +236,31 @@ export class Turkey {
     ctx.arc(36, -82, 2.6, 0, Math.PI * 2);
     ctx.fill();
 
-    // A little red headband, because heroes wear headbands.
-    ctx.fillStyle = '#c1272d';
-    ctx.fillRect(16, -90, 28, 5);
+    // Headgear: the costume picked on the story screen. The pilgrim hat
+    // and the chef hat replace the everyday red headband; the hero keeps
+    // the headband under the cape because heroes multitask.
+    if (this.costume === 'pilgrim') {
+      ctx.fillStyle = '#1d1d1d';
+      ctx.beginPath();
+      ctx.ellipse(30, -88, 26, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(16, -116, 28, 30);
+      ctx.fillStyle = '#c9a227';
+      ctx.fillRect(16, -96, 28, 5);
+      ctx.fillStyle = '#ffd23f';
+      ctx.fillRect(26, -97, 8, 7);
+    } else if (this.costume === 'chef') {
+      ctx.fillStyle = '#f5f0e6';
+      ctx.beginPath();
+      ctx.arc(22, -96, 12, 0, Math.PI * 2);
+      ctx.arc(32, -100, 13, 0, Math.PI * 2);
+      ctx.arc(42, -96, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(18, -96, 28, 10);
+    } else {
+      ctx.fillStyle = '#c1272d';
+      ctx.fillRect(16, -90, 28, 5);
+    }
 
     if (this.stumbleTimer > 0) {
       // Dizzy stars circling the head after a hit.

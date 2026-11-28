@@ -16,17 +16,23 @@ Open `game/index.html` in a desktop browser (or `node serve.ts`, then
 http://localhost:8080). Keyboard + mouse, no network, no build step.
 
 - **SPACE / CLICK** — jump (twice for a double jump)
+- **SHIFT** — Gobble Dash: a burst of speed + a short shield (6 s cooldown)
 - **↓** — duck under the washing line
 - **E** — hide in a haystack when the farmer closes in
+- **1–4 / ← → / click** — pick Tom's costume on the story screen
 - **P** — pause, **M** — mute, **ENTER** — start / restart
 
 ## The game
 
 Tom the turkey has one day before Thanksgiving, and the farmer has the
 oven on and the carving knife sharpened. Run 1500 m from the farmyard,
-through the cornfield and the farmer's kitchen, to the safety of the
-forest — with the farmer always gaining on you.
+through the cornfield, the farmer's kitchen, and the Thanksgiving table
+itself at dusk, to the safety of the forest — with the farmer always
+gaining on you.
 
+- **A story to start**: "The Night Before" — the oven is warming, the
+  knife is sharpened twice — then pick Tom's look: Headband Hero,
+  Pilgrim Tom, Chef Tom, or the Cape Crusader (1–4, arrow keys, or click).
 - **The farmer chases for real**: his gap shrinks as you run, he sprints
   in bursts, trips over hay bales, and searches the haystacks when you
   hide. Get caught (gap zero) or lose all 5 lives and it's dinner time.
@@ -34,11 +40,18 @@ forest — with the farmer always gaining on you.
   bales, bear traps, the guard dog, rolling pumpkins, and the washing
   line you must duck under.
 - **Pickups**: corn and golden feathers pull you ahead of the farmer;
-  pumpkin pie restores a life.
-- **Three stages** that grow harder: the farmyard, the cornfield, and
-  the kitchen — with a title screen, HUD (score, distance, lives,
-  escape progress), pause, both end screens (CAUGHT / ESCAPED) with
-  restart, best-score memory, and synthesized WebAudio sound.
+  pumpkin pie restores a life. Corn eaten in quick succession chains
+  into a combo that multiplies your score, up to double.
+- **Gobble Dash (SHIFT)**: a burst of speed with brief invulnerability —
+  your escape button when the farmer is right behind you.
+- **Four stages** that grow harder: the farmyard, the cornfield, the
+  kitchen, and the Thanksgiving table at dusk, lit with candles and
+  string lights — with a title screen, story screen, HUD (score,
+  distance, lives, escape progress, dash meter, combo), pause, both end
+  screens (CAUGHT / ESCAPED) with restart, best-score memory, feather
+  bursts, running dust, screen shake, and synthesized WebAudio sound.
+- **The final 200 m**: the farmer stops pacing himself and hunts with
+  the guard dog at his heels — survive the climax to reach the forest.
 
 ## Layout
 
@@ -47,6 +60,7 @@ forest — with the farmer always gaining on you.
 - `main.ts` — the hand-in program: copies `game/` and `screenshots/`
   to `/output` and writes `dossier.json` with the vendored make.fun
   library (`vendor/makefun-game.ts`, unchanged from the kit)
-- `screenshots/` — 4 real renders of the game (title, mid-run, caught,
-  escaped), taken in headless Chrome at 1280x720
+- `screenshots/` — 4 real renders of the game (story + costumes, the
+  dusk table stage, the final-200 m dash climax, escaped), taken in
+  headless Chrome at 1280x720
 - `serve.ts` — tiny static server for local play-testing only

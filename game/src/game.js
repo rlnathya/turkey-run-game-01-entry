@@ -7,13 +7,18 @@ import {
   BASE_SCROLL, SCROLL_PER_METER, MAX_SCROLL, GAP_SHRINK_BASE, GAP_SHRINK_PER_STAGE,
   HIT_GAP_LOSS, STUMBLE_SECONDS, CORN_GAP_GAIN, FEATHER_GAP_GAIN, CLEAN_DODGE_GAP_GAIN,
   HIDE_GAP_GAIN, HIDE_SECONDS, CORN_SCORE, FEATHER_SCORE, DODGE_SCORE, PIE_SCORE,
+  DASH_SECONDS, DASH_SPEED_MULTIPLIER, DASH_COOLDOWN, DASH_INVULN_SECONDS,
+  COMBO_WINDOW, COMBO_STEP, COMBO_MAX_BONUS,
+  CLIMAX_FROM, CLIMAX_SHRINK_MULTIPLIER,
+  COSTUMES,
   stageIndexFor,
   stageFor,
 } from './config.js';
 import { Turkey } from './turkey.js';
 import { Farmer } from './farmer.js';
 import { World } from './world.js';
-import { Renderer } from './render.js';
+import { Renderer, INTRO_CHIPS, INTRO_START_BUTTON } from './render.js';
+import { Particles, drawParticles } from './particles.js';
 import { SoundBank } from './audio.js';
 import { Input } from './input.js';
 
@@ -28,7 +33,8 @@ export class Game {
     this.farmer = new Farmer();
     this.world = new World(random);
     this.renderer = new Renderer();
-    this.state = 'title'; // title | playing | paused | caught | escaped
+    this.particles = new Particles(random);
+    this.state = 'title'; // title | intro | playing | paused | caught | escaped
     this.time = 0;
     this.score = 0;
     this.distance = 0;
@@ -45,6 +51,17 @@ export class Game {
     this.shake = 0;
     this.lastTimestamp = 0;
     this.running = false;
+    // Gobble Dash + corn combo + the final-200 m climax.
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
+    this.dashesUsed = 0;
+    this.climaxAnnounced = false;
+    this.dustTimer = 0;
+    // Costume picked on the story screen; 'headband' is Tom's everyday look.
+    this.costumeIndex = 0;
+    this.costume = COSTUMES[0].id;
     this.loadBest();
   }
 
@@ -73,10 +90,29 @@ export class Game {
     }
   }
 
+  // The story screen sits between the title and the run: one short scene
+  // setter, then the player picks a costume and gobbles to begin.
+  showIntro() {
+    this.state = 'intro';
+    this.turkey.costume = this.costume;
+    this.sounds.ensure();
+    this.sounds.click();
+  }
+
+  pickCostume(index) {
+    const clamped = ((index % COSTUMES.length) + COSTUMES.length) % COSTUMES.length;
+    this.costumeIndex = clamped;
+    this.costume = COSTUMES[clamped].id;
+    this.turkey.costume = this.costume;
+    this.sounds.click();
+  }
+
   startRun() {
     this.turkey.reset();
+    this.turkey.costume = this.costume;
     this.farmer.reset();
     this.world.reset();
+    this.particles.clear();
     this.state = 'playing';
     this.score = 0;
     this.distance = 0;
@@ -88,6 +124,13 @@ export class Game {
     this.toast = '';
     this.toastTimer = 0;
     this.shake = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
+    this.dashesUsed = 0;
+    this.climaxAnnounced = false;
+    this.dustTimer = 0;
     this.sounds.ensure();
     this.sounds.gobble();
   }
@@ -109,7 +152,10 @@ export class Game {
     this.lives -= 1;
     this.turkey.stumble();
     this.farmer.gap = Math.max(0, this.farmer.gap - HIT_GAP_LOSS);
-    this.shake = 12;
+    this.shake = 14;
+    this.particles.burstFeathers(this.turkey.x, this.turkey.y - 40, 18);
+    this.combo = 0;
+    this.comboTimer = 0;
     this.sounds.hit();
     if (hazardKind === 'oven') this.showToast('TOO HOT! The oven singed your feathers!');
     else if (hazardKind === 'knife') this.showToast('THE KNIFE! That was inches away!');
@@ -119,15 +165,63 @@ export class Game {
     if (this.lives <= 0) this.endRun(false);
   }
 
+  // Gobble Dash: a burst of speed with a short shield. It only fires when
+  // the cooldown is ready and Tom is actually running, not hiding.
+  tryDash() {
+    if (this.dashCooldown > 0 || this.turkey.hidden || this.turkey.stumbleTimer > 0) return false;
+    this.dashTimer = DASH_SECONDS;
+    this.dashCooldown = DASH_COOLDOWN;
+    this.dashesUsed += 1;
+    this.turkey.dashTimer = DASH_SECONDS;
+    this.turkey.invulnerableTimer = Math.max(this.turkey.invulnerableTimer, DASH_INVULN_SECONDS);
+    this.farmer.gap = Math.min(MAX_GAP, this.farmer.gap + 1.5);
+    this.shake = Math.max(this.shake, 8);
+    this.particles.dashSparks(this.turkey.x, this.turkey.y, 10);
+    this.showToast('GOBBLE DASH! Nothing can stop this bird!');
+    this.sounds.dash();
+    return true;
+  }
+
+  get comboMultiplier() {
+    return 1 + Math.min(this.combo, 10) * COMBO_STEP;
+  }
+
   update(dt) {
     this.time += dt;
     if (this.toastTimer > 0) this.toastTimer -= dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 30);
+    this.particles.update(dt);
 
     if (this.state === 'title' || this.state === 'caught' || this.state === 'escaped') {
       // Gentle idle scenery behind the menus.
       this.world.update(dt, 0, 60, 0);
-      if (this.input.confirmPressed()) this.startRun();
+      if (this.input.confirmPressed()) this.showIntro();
+      if (this.input.mutePressed()) this.sounds.toggleMute();
+      this.input.endFrame();
+      return;
+    }
+
+    if (this.state === 'intro') {
+      // The story screen: pick a costume, then gobble to start the run.
+      this.world.update(dt, 0, 60, 0);
+      if (this.input.costumePrevPressed()) this.pickCostume(this.costumeIndex - 1);
+      if (this.input.costumeNextPressed()) this.pickCostume(this.costumeIndex + 1);
+      const digit = this.input.costumeDigitPressed();
+      if (digit >= 0) this.pickCostume(digit);
+      const click = this.input.clickAt();
+      if (click) {
+        for (let i = 0; i < INTRO_CHIPS.length; i++) {
+          const chip = INTRO_CHIPS[i];
+          if (click.x >= chip.x && click.x <= chip.x + chip.w && click.y >= chip.y && click.y <= chip.y + chip.h) {
+            this.pickCostume(i);
+          }
+        }
+        const btn = INTRO_START_BUTTON;
+        if (click.x >= btn.x && click.x <= btn.x + btn.w && click.y >= btn.y && click.y <= btn.y + btn.h) {
+          this.startRun();
+        }
+      }
+      if (this.input.pressed.has('Enter') || this.input.pressed.has('Space')) this.startRun();
       if (this.input.mutePressed()) this.sounds.toggleMute();
       this.input.endFrame();
       return;
@@ -152,9 +246,31 @@ export class Game {
     const targetScroll = Math.min(MAX_SCROLL, BASE_SCROLL + this.distance * SCROLL_PER_METER);
     const stumbling = this.turkey.stumbleTimer > 0;
     this.scrollSpeed = stumbling ? targetScroll * 0.45 : targetScroll;
+    if (this.dashTimer > 0) {
+      this.scrollSpeed *= DASH_SPEED_MULTIPLIER;
+      this.particles.dashSparks(this.turkey.x, this.turkey.y, 2);
+    }
+    this.dashTimer = Math.max(0, this.dashTimer - dt);
+    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+
+    // The corn combo fades if Tom stops grabbing corn for a while.
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.combo = 0;
+    }
 
     if (this.input.jumpPressed()) this.turkey.jump(this.sounds);
+    if (this.input.dashPressed()) this.tryDash();
     this.turkey.update(dt, this.scrollSpeed, this.input.duckHeld());
+
+    // Dust puffs trail Tom's feet while he runs on the ground.
+    if (this.turkey.onGround && !this.turkey.hidden && !stumbling) {
+      this.dustTimer -= dt;
+      if (this.dustTimer <= 0) {
+        this.particles.puffDust(this.turkey.x, this.turkey.y, 2);
+        this.dustTimer = 0.14;
+      }
+    }
 
     this.distance += (this.scrollSpeed * dt) / 18;
     this.score += this.scrollSpeed * dt * 0.045;
@@ -171,8 +287,16 @@ export class Game {
       }
     }
 
-    const shrinkRate = GAP_SHRINK_BASE + stageIdx * GAP_SHRINK_PER_STAGE;
-    const sprint = this.farmer.update(dt, shrinkRate, this.turkey.hidden, this.scrollSpeed);
+    const climax = this.distance >= CLIMAX_FROM;
+    if (climax && !this.climaxAnnounced) {
+      this.climaxAnnounced = true;
+      this.shake = 10;
+      this.showToast('FINAL 200 m — THE FARMER AND THE DOG ARE COMING!');
+      this.sounds.climax();
+    }
+    const shrinkRate = (GAP_SHRINK_BASE + stageIdx * GAP_SHRINK_PER_STAGE)
+      * (climax ? CLIMAX_SHRINK_MULTIPLIER : 1);
+    const sprint = this.farmer.update(dt, shrinkRate, this.turkey.hidden, this.scrollSpeed, climax);
     if (sprint === 'sprint') this.sounds.sprintWarning();
 
     // The farmer sometimes trips over a hay bale the turkey just cleared.
@@ -199,6 +323,7 @@ export class Game {
         this.dodges += 1;
         this.score += DODGE_SCORE;
         this.farmer.gap = Math.min(MAX_GAP, this.farmer.gap + CLEAN_DODGE_GAP_GAIN);
+        if (hazard.kind === 'oven') this.particles.ovenEmbers(hazard.x, GROUND_Y, 6);
         if (this.dodges % 5 === 0) {
           this.showToast(`${this.dodges} clean dodges! The farmer is losing ground!`);
           this.sounds.dodge();
@@ -214,8 +339,15 @@ export class Game {
         pickup.taken = true;
         if (pickup.kind === 'corn') {
           this.cornCollected += 1;
-          this.score += CORN_SCORE;
+          // Corn in quick succession chains into a combo: each chained
+          // cob is worth a little more, up to double score.
+          this.combo = this.comboTimer > 0 ? this.combo + 1 : 1;
+          this.comboTimer = COMBO_WINDOW;
+          this.score += CORN_SCORE * this.comboMultiplier;
           this.farmer.gap = Math.min(MAX_GAP, this.farmer.gap + CORN_GAP_GAIN);
+          if (this.combo >= 3) {
+            this.showToast(`CORN COMBO x${this.combo}! Score x${this.comboMultiplier.toFixed(1)}`);
+          }
           this.sounds.corn();
         } else if (pickup.kind === 'feather') {
           this.feathersCollected += 1;
@@ -268,11 +400,13 @@ export class Game {
 
     this.farmer.draw(ctx, this.time);
     this.turkey.draw(ctx, this.time);
+    drawParticles(ctx, this.particles);
 
     if (this.state === 'playing' || this.state === 'paused') {
       this.renderer.drawHud(ctx, this);
     }
     if (this.state === 'title') this.renderer.drawTitle(ctx, this);
+    if (this.state === 'intro') this.renderer.drawIntro(ctx, this);
     if (this.state === 'paused') this.renderer.drawPause(ctx);
     if (this.state === 'caught') this.renderer.drawEnd(ctx, this, false);
     if (this.state === 'escaped') this.renderer.drawEnd(ctx, this, true);

@@ -1,6 +1,11 @@
 // Turkey Run — keyboard and mouse input, kept apart from game logic.
 // One clear job: turn key presses and clicks into named actions the game
 // loop can ask about once per frame.
+//
+// Note the shared click: a click is both "jump" while running and
+// "confirm" on the menus, so each game state decides which meaning it
+// wants — the intro screen reads the click position itself instead,
+// because there a click can also mean "pick this costume".
 
 export class Input {
   constructor(canvas) {
@@ -45,6 +50,26 @@ export class Input {
 
   hidePressed() {
     return this.pressed.has('KeyE');
+  }
+
+  dashPressed() {
+    return this.pressed.has('ShiftLeft') || this.pressed.has('ShiftRight') || this.pressed.has('KeyJ');
+  }
+
+  costumePrevPressed() {
+    return this.pressed.has('ArrowLeft') || this.pressed.has('KeyA');
+  }
+
+  costumeNextPressed() {
+    return this.pressed.has('ArrowRight') || this.pressed.has('KeyD');
+  }
+
+  // Direct costume pick: keys 1-4 on the story screen.
+  costumeDigitPressed() {
+    for (let i = 0; i < 4; i++) {
+      if (this.pressed.has(`Digit${i + 1}`)) return i;
+    }
+    return -1;
   }
 
   confirmPressed() {

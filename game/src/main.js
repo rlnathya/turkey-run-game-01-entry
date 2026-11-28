@@ -36,8 +36,18 @@ window.TURKEY = {
     hazards: game.world.hazards.length,
     corn: game.cornCollected,
     dodges: game.dodges,
+    combo: game.combo,
+    comboMultiplier: Number(game.comboMultiplier.toFixed(2)),
+    dashTimer: Number(game.dashTimer.toFixed(2)),
+    dashCooldown: Number(game.dashCooldown.toFixed(2)),
+    dashesUsed: game.dashesUsed,
+    climax: game.climaxAnnounced,
+    costume: game.costume,
+    particles: game.particles.count,
   }),
   start: () => game.startRun(),
+  dash: () => game.tryDash(),
+  setCostume: (index) => game.pickCostume(index),
   setGap: (meters) => {
     game.farmer.gap = meters;
   },

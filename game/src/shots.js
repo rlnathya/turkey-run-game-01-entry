@@ -2,6 +2,10 @@
 // One clear job: when the page opens with ?shot=start|play|caught|escaped,
 // arrange a real, readable scene of the game (seeded, so the same shot
 // always looks the same) and hold it still for the camera.
+//
+// The v2 shots add the new scenes: 'intro' (story + costume picker),
+// 'dusk' (the fourth stage, the Thanksgiving table at dusk) and 'dash'
+// (the final-200 m climax with a Gobble Dash firing).
 
 import { GROUND_Y, ESCAPE_DISTANCE } from './config.js';
 
@@ -32,6 +36,87 @@ export function stageShot(game, name, seed) {
     game.world.hazards.push(game.world.makeHazard('haybale', 1120));
     game.world.pickups.push(game.world.makePickup(820, GROUND_Y - 130, 'corn'));
     game.world.pickups.push(game.world.makePickup(870, GROUND_Y - 130, 'corn'));
+    return;
+  }
+
+  if (name === 'intro') {
+    game.state = 'intro';
+    game.distance = 0;
+    game.score = 0;
+    game.lives = 5;
+    game.turkey.reset();
+    game.turkey.costume = 'chef';
+    game.costumeIndex = 2;
+    game.costume = 'chef';
+    game.farmer.reset();
+    game.farmer.gap = 9;
+    game.world.hazards.push(game.world.makeHazard('fence', 980));
+    game.world.hazards.push(game.world.makeHazard('haybale', 1120));
+    game.world.pickups.push(game.world.makePickup(820, GROUND_Y - 130, 'corn'));
+    game.world.pickups.push(game.world.makePickup(870, GROUND_Y - 130, 'corn'));
+    return;
+  }
+
+  if (name === 'dusk') {
+    // The fourth stage: the Thanksgiving table at dusk, candles lit,
+    // string lights overhead, the oven waiting down the table.
+    game.startRun();
+    game.distance = 1260;
+    game.score = 3420;
+    game.lives = 3;
+    game.cornCollected = 18;
+    game.dodges = 29;
+    game.farmer.gap = 6.2;
+    game.farmer.state = 'chase';
+    game.scrollSpeed = 520;
+    const oven = game.world.makeHazard('oven', 950);
+    oven.flame = 0.8;
+    game.world.hazards.push(oven);
+    const knife = game.world.makeHazard('knife', 640);
+    knife.y = 40;
+    game.world.hazards.push(knife);
+    game.world.hazards.push(game.world.makeHazard('pumpkin', 1180));
+    game.world.pickups.push(game.world.makePickup(760, GROUND_Y - 150, 'corn'));
+    game.world.pickups.push(game.world.makePickup(810, GROUND_Y - 150, 'corn'));
+    game.world.pickups.push(game.world.makePickup(860, GROUND_Y - 150, 'feather'));
+    game.particles.puffDust(game.turkey.x, GROUND_Y, 5);
+    game.turkey.y = GROUND_Y - 90;
+    game.turkey.vy = -260;
+    game.turkey.onGround = false;
+    game.turkey.jumpsUsed = 1;
+    return;
+  }
+
+  if (name === 'dash') {
+    // The climax: final 200 m, Gobble Dash firing, combo alive, the
+    // farmer sprinting with the guard dog right behind him.
+    game.startRun();
+    game.distance = 1390;
+    game.score = 4980;
+    game.lives = 2;
+    game.cornCollected = 24;
+    game.feathersCollected = 3;
+    game.dodges = 38;
+    game.combo = 6;
+    game.comboTimer = 2.4;
+    game.dashTimer = 0.9;
+    game.dashCooldown = 0;
+    game.dashesUsed = 3;
+    game.climaxAnnounced = true;
+    game.farmer.gap = 2.1;
+    game.farmer.state = 'sprint';
+    game.farmer.stateLabel = 'THE FINAL CHASE — RUN!';
+    game.farmer.stateLabelTimer = 99;
+    game.scrollSpeed = 560;
+    game.turkey.dashTimer = 0.9;
+    game.turkey.costume = 'hero';
+    game.costume = 'hero';
+    const dog = game.world.makeHazard('dog', 560);
+    game.world.hazards.push(dog);
+    game.world.hazards.push(game.world.makeHazard('fence', 1050));
+    game.world.pickups.push(game.world.makePickup(820, GROUND_Y - 150, 'corn'));
+    game.particles.dashSparks(game.turkey.x, GROUND_Y, 12);
+    game.particles.burstFeathers(560, GROUND_Y - 40, 6);
     return;
   }
 

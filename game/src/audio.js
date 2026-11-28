@@ -17,7 +17,14 @@ export class SoundBank {
       this.context = new AudioContext();
     }
     if (this.context && this.context.state === 'suspended') {
-      this.context.resume();
+      // Headless browsers (and some autoplay policies) reject the resume
+      // promise; a rejected promise here must never break the game loop.
+      try {
+        const resumed = this.context.resume();
+        if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
+      } catch {
+        // No audio is fine — the game plays silent instead of crashing.
+      }
     }
   }
 
@@ -126,6 +133,21 @@ export class SoundBank {
     // A triumphant little fanfare: the turkey lives to gobble another day.
     [523, 659, 784, 1046, 1318].forEach((freq, i) => this.tone(freq, 0.22, 'triangle', 0.13, i * 0.11));
     this.tone(1568, 0.5, 'triangle', 0.12, 0.58);
+  }
+
+  dash() {
+    // A whoosh and a rising gobble: Tom suddenly remembers he can fly.
+    this.noise(0.28, 0.16, 0, 2400);
+    this.tone(300, 0.3, 'square', 0.10, 0, 880);
+    this.tone(520, 0.12, 'square', 0.09, 0.05, 340);
+    this.tone(460, 0.12, 'square', 0.09, 0.16, 300);
+  }
+
+  climax() {
+    // A tense two-note alarm: the last 200 m have begun.
+    this.tone(466, 0.16, 'square', 0.11);
+    this.tone(622, 0.24, 'square', 0.11, 0.2);
+    this.noise(0.3, 0.08, 0.1, 800);
   }
 
   click() {

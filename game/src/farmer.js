@@ -13,7 +13,7 @@ export class Farmer {
     this.gap = 14; // meters behind the turkey
     this.runCycle = 0;
     this.sprintTimer = 0;
-    this.nextSprintIn = 9;
+    this.nextSprintIn = 10;
     this.tripTimer = 0;
     this.searchTimer = 0;
     this.state = 'chase'; // chase | sprint | tripped | search
@@ -29,9 +29,13 @@ export class Farmer {
     return this.gap <= 0;
   }
 
-  update(dt, shrinkRate, turkeyHidden, scrollSpeed) {
+  // The fifth argument is the finale: in the last 200 m the farmer stops
+  // pacing himself and sprints far more often, with the dog at his heels.
+  update(dt, shrinkRate, turkeyHidden, scrollSpeed, climax = false) {
     this.runCycle += dt * (scrollSpeed / 30);
     if (this.stateLabelTimer > 0) this.stateLabelTimer -= dt;
+    const sprintMin = climax ? 6 : 10;
+    const sprintMax = climax ? 9 : 15;
 
     if (this.state === 'tripped') {
       this.tripTimer -= dt;
@@ -67,7 +71,7 @@ export class Farmer {
       this.gap -= shrinkRate * SPRINT_MULTIPLIER * dt;
       if (this.sprintTimer <= 0) {
         this.state = 'chase';
-        this.nextSprintIn = 9 + Math.random() * 5;
+        this.nextSprintIn = sprintMin + Math.random() * (sprintMax - sprintMin);
       }
     } else {
       this.gap -= shrinkRate * dt;
@@ -75,7 +79,7 @@ export class Farmer {
       if (this.nextSprintIn <= 0) {
         this.state = 'sprint';
         this.sprintTimer = SPRINT_SECONDS;
-        this.stateLabel = 'THE FARMER SPRINTS!';
+        this.stateLabel = climax ? 'THE FINAL CHASE — RUN!' : 'THE FARMER SPRINTS!';
         this.stateLabelTimer = 1.6;
         return 'sprint';
       }

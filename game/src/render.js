@@ -2,7 +2,18 @@
 // One clear job: the farmyard, the cornfield and the kitchen, every hazard
 // and treat, the HUD, and the title and end screens.
 
-import { VIEW_W, VIEW_H, GROUND_Y, STAGES, START_LIVES, stageFor } from './config.js';
+import { VIEW_W, VIEW_H, GROUND_Y, STAGES, START_LIVES, COSTUMES, stageFor } from './config.js';
+
+// Layout of the story screen's costume chips and start button, shared
+// with the game loop so clicks land on exactly what is drawn.
+export const INTRO_CHIPS = COSTUMES.map((costume, i) => ({
+  id: costume.id,
+  x: 130 + i * 260,
+  y: 330,
+  w: 240,
+  h: 120,
+}));
+export const INTRO_START_BUTTON = { x: VIEW_W / 2 - 170, y: 520, w: 340, h: 64 };
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -156,6 +167,72 @@ function drawKitchenWall(ctx, stage) {
   }
 }
 
+// The Thanksgiving table at dusk: strings of warm lights overhead, and
+// down on the tabletop — candles, plates and cutlery Tom sprints past
+// while dinner waits to be served. Everything scrolls with the world.
+function drawTableSetting(ctx, world) {
+  // Strings of lights sagging across the dusk sky.
+  ctx.strokeStyle = 'rgba(40, 20, 10, 0.8)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 84);
+  for (let x = 0; x <= VIEW_W; x += 80) {
+    ctx.quadraticCurveTo(x + 40, 108, x + 80, 84);
+  }
+  ctx.stroke();
+  const lightOffset = world.scrollX * 0.12 % 90;
+  for (let x = -lightOffset; x < VIEW_W + 90; x += 90) {
+    const sag = 96 + Math.sin((x + lightOffset) * 0.02) * 6;
+    const glow = 0.75 + Math.sin(world.scrollX * 0.05 + x * 0.1) * 0.25;
+    ctx.fillStyle = `rgba(255, 210, 63, ${glow})`;
+    ctx.beginPath();
+    ctx.arc(x, sag, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255, 210, 63, ${glow * 0.25})`;
+    ctx.beginPath();
+    ctx.arc(x, sag, 18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Candles and plates marching along the tabletop.
+  const candleOffset = world.scrollX * 0.6 % 260;
+  for (let x = -candleOffset + 130; x < VIEW_W + 260; x += 260) {
+    // A white plate with a fork and knife waiting for a guest.
+    ctx.fillStyle = '#f5f0e6';
+    ctx.beginPath();
+    ctx.ellipse(x, GROUND_Y + 46, 52, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e8a33d';
+    ctx.beginPath();
+    ctx.ellipse(x, GROUND_Y + 44, 34, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#dfe6ee';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - 66, GROUND_Y + 40);
+    ctx.lineTo(x - 66, GROUND_Y + 56);
+    ctx.moveTo(x + 66, GROUND_Y + 40);
+    ctx.lineTo(x + 66, GROUND_Y + 56);
+    ctx.stroke();
+    // A tall candle, flame flickering in the dusk.
+    const flame = Math.sin(world.scrollX * 0.08 + x) * 3;
+    ctx.fillStyle = '#f5f0e6';
+    ctx.fillRect(x + 92, GROUND_Y - 52, 10, 52);
+    ctx.fillStyle = '#ff7b24';
+    ctx.beginPath();
+    ctx.ellipse(x + 97, GROUND_Y - 62 + flame, 5, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd23f';
+    ctx.beginPath();
+    ctx.ellipse(x + 97, GROUND_Y - 60 + flame, 2.5, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255, 210, 63, ${0.10 + Math.abs(flame) * 0.02})`;
+    ctx.beginPath();
+    ctx.arc(x + 97, GROUND_Y - 60, 34, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 export class Renderer {
   drawBackground(ctx, world, stage, distanceMeters) {
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
@@ -165,18 +242,46 @@ export class Renderer {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, VIEW_W, GROUND_Y);
 
-    // Low autumn sun.
-    ctx.fillStyle = '#ffe9a8';
-    ctx.beginPath();
-    ctx.arc(1060, 150, 52, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255, 233, 168, 0.35)';
-    ctx.beginPath();
-    ctx.arc(1060, 150, 78, 0, Math.PI * 2);
-    ctx.fill();
+    // Low autumn sun — or, on the Thanksgiving table at dusk, a pale moon
+    // rising over the candles while the last light drains from the sky.
+    if (stage.id === 'table') {
+      ctx.fillStyle = '#f5f0e6';
+      ctx.beginPath();
+      ctx.arc(1060, 130, 44, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(245, 240, 230, 0.25)';
+      ctx.beginPath();
+      ctx.arc(1060, 130, 66, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(190, 190, 180, 0.7)';
+      ctx.beginPath();
+      ctx.arc(1046, 120, 8, 0, Math.PI * 2);
+      ctx.arc(1072, 142, 6, 0, Math.PI * 2);
+      ctx.fill();
+      // Early stars pricking the dusk.
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      for (let i = 0; i < 46; i++) {
+        const sx = (((i * 197 + 53) % VIEW_W) - world.scrollX * 0.03 % VIEW_W + VIEW_W) % VIEW_W;
+        const sy = 30 + ((i * 89) % 210);
+        const tw = 1 + ((i * 7) % 3) * 0.6;
+        ctx.beginPath();
+        ctx.arc(sx, sy, tw, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = '#ffe9a8';
+      ctx.beginPath();
+      ctx.arc(1060, 150, 52, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 233, 168, 0.35)';
+      ctx.beginPath();
+      ctx.arc(1060, 150, 78, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     for (const cloud of world.clouds) drawCloud(ctx, cloud.x, cloud.y, cloud.s);
     if (stage.id === 'kitchen') drawKitchenWall(ctx, stage);
+    if (stage.id === 'table') drawTableSetting(ctx, world);
 
     // Far hills.
     ctx.fillStyle = 'rgba(90, 40, 20, 0.45)';
@@ -652,6 +757,51 @@ export class Renderer {
     ctx.textAlign = 'right';
     ctx.fillText('🌲 FOREST', barX + barW, 66);
 
+    // Gobble Dash meter: gold and full when ready, refilling while cooling.
+    const dashReady = game.dashCooldown <= 0;
+    const dashFill = dashReady ? 1 : 1 - game.dashCooldown / 6;
+    ctx.fillStyle = '#f7b267';
+    ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('DASH [SHIFT]', 36, 100);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    roundRect(ctx, 150, 90, 150, 12, 6);
+    ctx.fill();
+    ctx.fillStyle = game.dashTimer > 0 ? '#ff9f1c' : dashReady ? '#ffd23f' : '#8a7a5a';
+    roundRect(ctx, 150, 90, 150 * dashFill, 12, 6);
+    ctx.fill();
+    if (dashReady) {
+      ctx.fillStyle = '#ffd23f';
+      ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+      ctx.fillText('READY!', 310, 100);
+    }
+
+    // Corn combo: chained corn multiplies the score, shown while it lives.
+    // It sits under the dash meter on the left, clear of the warning pills
+    // that pop up in the middle of the screen when the farmer closes in.
+    if (game.combo >= 2) {
+      ctx.fillStyle = '#ffd23f';
+      ctx.font = 'bold 20px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`COMBO x${game.combo}  •  SCORE x${game.comboMultiplier.toFixed(1)}`, 36, 124);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      roundRect(ctx, 36, 130, 120 * (game.comboTimer / 3), 5, 2);
+      ctx.fill();
+    }
+
+    // The finale gets a red banner under the toast line: the last 200 m
+    // are the hardest part of the whole run.
+    if (game.distance >= 1300 && game.state === 'playing') {
+      const pulse = 0.5 + Math.sin(game.time * 8) * 0.3;
+      ctx.fillStyle = 'rgba(20, 8, 4, 0.65)';
+      roundRect(ctx, VIEW_W / 2 - 190, 212, 380, 30, 15);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 107, 94, ${0.7 + pulse * 0.3})`;
+      ctx.font = 'bold 19px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🔥 FINAL 200 m — THE FARMER + THE DOG! 🔥', VIEW_W / 2, 233);
+    }
+
     // Farmer proximity warning, on a dark pill so it reads on any sky.
     if (game.farmer.gap < 6 && game.state === 'playing') {
       const pulse = 0.5 + Math.sin(game.time * 8) * 0.3;
@@ -689,7 +839,7 @@ export class Renderer {
     ctx.textAlign = 'right';
     ctx.fillText(game.sounds.muted ? 'M: sound OFF' : 'M: sound ON', VIEW_W - 24, VIEW_H - 16);
     ctx.textAlign = 'left';
-    ctx.fillText('SPACE jump ×2 • ↓ duck • E hide in hay • P pause', 24, VIEW_H - 16);
+    ctx.fillText('SPACE jump ×2 • SHIFT dash • ↓ duck • E hide in hay • P pause', 24, VIEW_H - 16);
     ctx.restore();
   }
 
@@ -731,9 +881,9 @@ export class Renderer {
     ctx.font = '18px "Trebuchet MS", sans-serif';
     ctx.fillStyle = '#ffd9a0';
     ctx.fillText('SPACE / CLICK — jump (twice for a double jump)', VIEW_W / 2, 404);
-    ctx.fillText('↓ — duck under the washing line', VIEW_W / 2, 430);
-    ctx.fillText('E — hide in a haystack when the farmer closes in', VIEW_W / 2, 456);
-    ctx.fillText('Grab corn & feathers to pull ahead — dodge the oven!', VIEW_W / 2, 482);
+    ctx.fillText('SHIFT — Gobble Dash: a burst of speed + a short shield', VIEW_W / 2, 430);
+    ctx.fillText('↓ — duck under the washing line   •   E — hide in a haystack', VIEW_W / 2, 456);
+    ctx.fillText('Chain corn for a combo — dodge the oven, reach the forest!', VIEW_W / 2, 482);
 
     // Start button.
     const pulse = 1 + Math.sin(game.time * 4) * 0.04;
@@ -753,12 +903,162 @@ export class Renderer {
 
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.font = '16px "Trebuchet MS", sans-serif';
-    ctx.fillText('or press ENTER', VIEW_W / 2, 624);
+    ctx.fillText('or press ENTER — the story begins', VIEW_W / 2, 624);
     if (game.best > 0) {
       ctx.fillStyle = '#ffd23f';
       ctx.font = 'bold 18px "Trebuchet MS", sans-serif';
       ctx.fillText(`BEST ESCAPE: ${Math.floor(game.best)} m   •   BEST SCORE: ${Math.floor(game.bestScore)}`, VIEW_W / 2, 660);
     }
+    ctx.restore();
+  }
+
+  // A small turkey portrait for a costume chip: body, tail fan, head and
+  // the headgear that makes this look different from the others.
+  drawMiniTurkey(ctx, x, y, costume, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    if (costume === 'hero') {
+      ctx.fillStyle = '#c1272d';
+      ctx.beginPath();
+      ctx.moveTo(-14, -48);
+      ctx.quadraticCurveTo(-44, -40, -40, -4);
+      ctx.quadraticCurveTo(-26, -16, -16, -12);
+      ctx.closePath();
+      ctx.fill();
+    }
+    const featherColors = ['#c1440e', '#e07b39', '#e8a33d'];
+    for (let i = 0; i < 3; i++) {
+      const angle = -Math.PI / 2 + (i - 1) * 0.5;
+      ctx.save();
+      ctx.translate(-20, -30);
+      ctx.rotate(angle + Math.PI / 2);
+      ctx.fillStyle = featherColors[i];
+      ctx.beginPath();
+      ctx.ellipse(0, -18, 7, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#7a4a21';
+    ctx.beginPath();
+    ctx.ellipse(0, -22, 24, 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#a4713a';
+    ctx.beginPath();
+    ctx.arc(20, -48, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e8a33d';
+    ctx.beginPath();
+    ctx.moveTo(28, -51);
+    ctx.lineTo(38, -47);
+    ctx.lineTo(28, -44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(23, -51, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1d0f08';
+    ctx.beginPath();
+    ctx.arc(24, -51, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    if (costume === 'pilgrim') {
+      ctx.fillStyle = '#1d1d1d';
+      ctx.beginPath();
+      ctx.ellipse(20, -56, 18, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(11, -74, 18, 19);
+      ctx.fillStyle = '#ffd23f';
+      ctx.fillRect(17, -58, 6, 4);
+    } else if (costume === 'chef') {
+      ctx.fillStyle = '#f5f0e6';
+      ctx.beginPath();
+      ctx.arc(14, -60, 8, 0, Math.PI * 2);
+      ctx.arc(22, -63, 9, 0, Math.PI * 2);
+      ctx.arc(30, -60, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(12, -60, 20, 7);
+    } else {
+      ctx.fillStyle = '#c1272d';
+      ctx.fillRect(11, -58, 19, 3);
+    }
+    ctx.restore();
+  }
+
+  drawIntro(ctx, game) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(20, 8, 4, 0.55)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.textAlign = 'center';
+
+    ctx.fillStyle = '#ffd23f';
+    ctx.font = 'bold 58px "Trebuchet MS", sans-serif';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 4;
+    ctx.fillText('THE NIGHT BEFORE', VIEW_W / 2, 104);
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '21px "Trebuchet MS", sans-serif';
+    ctx.fillText('Tom the turkey heard the oven warming up downstairs.', VIEW_W / 2, 152);
+    ctx.fillText('The farmer sharpened his carving knife. Twice.', VIEW_W / 2, 182);
+    ctx.fillStyle = '#ffd9a0';
+    ctx.fillText('The forest is 1500 m away — past the farmyard, the cornfield,', VIEW_W / 2, 212);
+    ctx.fillText('the kitchen, and the Thanksgiving table itself, glowing at dusk.', VIEW_W / 2, 242);
+    ctx.fillStyle = '#f7b267';
+    ctx.font = 'bold 19px "Trebuchet MS", sans-serif';
+    ctx.fillText('One bird. One night. No dinner.', VIEW_W / 2, 278);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px "Trebuchet MS", sans-serif';
+    ctx.fillText('CHOOSE YOUR LOOK  —  keys 1-4,  ← →  or click', VIEW_W / 2, 314);
+
+    for (let i = 0; i < INTRO_CHIPS.length; i++) {
+      const chip = INTRO_CHIPS[i];
+      const costume = COSTUMES[i];
+      const selected = i === game.costumeIndex;
+      ctx.fillStyle = selected ? 'rgba(193, 68, 14, 0.85)' : 'rgba(20, 10, 5, 0.65)';
+      roundRect(ctx, chip.x, chip.y, chip.w, chip.h, 12);
+      ctx.fill();
+      ctx.strokeStyle = selected ? '#ffd23f' : 'rgba(247, 178, 103, 0.5)';
+      ctx.lineWidth = selected ? 4 : 2;
+      ctx.stroke();
+      this.drawMiniTurkey(ctx, chip.x + 44, chip.y + 74, costume.id, 0.85);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 17px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(costume.name, chip.x + 84, chip.y + 44);
+      ctx.fillStyle = '#ffd9a0';
+      ctx.font = '14px "Trebuchet MS", sans-serif';
+      ctx.fillText(costume.blurb, chip.x + 84, chip.y + 70);
+      ctx.fillStyle = selected ? '#ffd23f' : 'rgba(255,255,255,0.55)';
+      ctx.font = 'bold 14px "Trebuchet MS", sans-serif';
+      ctx.fillText(selected ? '★ SELECTED' : `press ${i + 1}`, chip.x + 84, chip.y + 96);
+    }
+
+    const btn = INTRO_START_BUTTON;
+    const pulse = 1 + Math.sin(game.time * 4) * 0.04;
+    ctx.save();
+    ctx.translate(btn.x + btn.w / 2, btn.y + btn.h / 2);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = '#c1440e';
+    roundRect(ctx, -btn.w / 2, -btn.h / 2, btn.w, btn.h, 32);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd23f';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 26px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('▶  GOBBLE! RUN!', 0, 9);
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.font = '16px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('or press ENTER  •  SHIFT — Gobble Dash  •  E — hide in hay  •  P — pause', VIEW_W / 2, 624);
     ctx.restore();
   }
 
@@ -788,10 +1088,11 @@ export class Renderer {
       ctx.fillText('YOU ESCAPED!', VIEW_W / 2, 170);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 28px "Trebuchet MS", sans-serif';
-      ctx.fillText('Tom the turkey reached the forest.', VIEW_W / 2, 222);
+      ctx.fillText('Tom reached the forest — and the free flock was waiting.', VIEW_W / 2, 222);
       ctx.font = '22px "Trebuchet MS", sans-serif';
       ctx.fillStyle = '#ffd9a0';
-      ctx.fillText('No Thanksgiving dinner this year — the farmer can eat salad.', VIEW_W / 2, 258);
+      ctx.fillText('They made him chief of the free turkeys. Next Thanksgiving,', VIEW_W / 2, 258);
+      ctx.fillText('the farmer eats salad. Tom eats corn. In peace.', VIEW_W / 2, 286);
     } else {
       ctx.fillStyle = '#ff6b5e';
       ctx.font = 'bold 76px "Trebuchet MS", sans-serif';
@@ -824,6 +1125,9 @@ export class Renderer {
     ctx.fillStyle = '#ffd23f';
     ctx.font = 'bold 20px "Trebuchet MS", sans-serif';
     ctx.fillText(game.newBest ? '★ NEW BEST! ★' : `BEST: ${Math.floor(game.best)} m`, VIEW_W / 2, 436);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.font = '16px "Trebuchet MS", sans-serif';
+    ctx.fillText(`DASHES: ${game.dashesUsed}   •   CLEAN DODGES: ${game.dodges}   •   FEATHERS: ${game.feathersCollected}`, VIEW_W / 2, 462);
 
     // Restart button.
     const pulse = 1 + Math.sin(game.time * 4) * 0.04;

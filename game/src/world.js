@@ -2,7 +2,7 @@
 // One clear job: spawning hazards and treats, moving them, telling the
 // game when one is dodged or collected, and remembering the scenery.
 
-import { GROUND_Y, VIEW_W, STAGES, stageFor, stageIndexFor } from './config.js';
+import { GROUND_Y, VIEW_W, STAGES, stageFor, stageIndexFor, SPAWN_EVERY_START, SPAWN_EVERY_END, CLIMAX_FROM } from './config.js';
 
 function pickWeighted(list, weights, random) {
   let total = 0;
@@ -93,13 +93,19 @@ export class World {
       const kind2 = pickWeighted(stage.hazards, stage.weights, this.random);
       this.hazards.push(this.makeHazard(kind2, x + 400 + this.random() * 140));
     }
+
+    // The finale: in the last 200 m the farmer sics the guard dog on Tom,
+    // so a dog sometimes charges in right behind the regular hazard.
+    if (distanceMeters >= CLIMAX_FROM && this.random() < 0.30) {
+      this.hazards.push(this.makeHazard('dog', x + 260 + this.random() * 120));
+    }
   }
 
   update(dt, distanceMeters, scrollSpeed, turkeyX) {
     this.scrollX += scrollSpeed * dt;
     const stageIdx = stageIndexFor(distanceMeters);
     const progress = Math.min(1, distanceMeters / 1500);
-    const spawnEvery = 1.55 - (1.55 - 0.85) * progress;
+    const spawnEvery = SPAWN_EVERY_START - (SPAWN_EVERY_START - SPAWN_EVERY_END) * progress;
 
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
