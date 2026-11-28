@@ -1,0 +1,100 @@
+// Turkey Run — tuning constants and stage definitions.
+// One clear job: every number the game balances on lives here, so the
+// game logic files read plain names instead of magic numbers.
+
+export const VIEW_W = 1280;
+export const VIEW_H = 720;
+export const GROUND_Y = 600;
+
+export const TURKEY_X = 250;
+export const PX_PER_METER = 18;
+
+export const ESCAPE_DISTANCE = 1500; // meters to the forest: reach it and you are free
+export const START_LIVES = 5;
+export const START_GAP = 14; // meters between the turkey and the farmer
+export const MAX_GAP = 30;
+
+export const GRAVITY = 2800;
+export const JUMP_SPEED = 1020;
+export const DOUBLE_JUMP_SPEED = 920;
+
+export const BASE_SCROLL = 350; // px per second at the start line
+export const SCROLL_PER_METER = 0.12; // the run gets faster the further you get
+export const MAX_SCROLL = 600;
+
+export const GAP_SHRINK_BASE = 0.22; // meters per second the farmer gains, calm chase
+export const GAP_SHRINK_PER_STAGE = 0.06;
+export const SPRINT_MULTIPLIER = 2.8;
+export const SPRINT_SECONDS = 2.3;
+export const SPRINT_EVERY_MIN = 9;
+export const SPRINT_EVERY_MAX = 14;
+
+export const HIT_GAP_LOSS = 2.0; // meters the farmer gains when you stumble
+export const STUMBLE_SECONDS = 0.85;
+export const CORN_GAP_GAIN = 0.7;
+export const FEATHER_GAP_GAIN = 1.6;
+export const CLEAN_DODGE_GAP_GAIN = 0.35;
+export const HIDE_GAP_GAIN = 7.0;
+export const HIDE_SECONDS = 2.6;
+
+export const CORN_SCORE = 10;
+export const FEATHER_SCORE = 50;
+export const DODGE_SCORE = 5;
+export const PIE_SCORE = 25;
+
+export const SPAWN_EVERY_START = 1.55; // seconds between hazards, early run
+export const SPAWN_EVERY_END = 1.0; // seconds between hazards, deep in the kitchen
+export const PICKUP_EVERY = 2.4;
+
+// The run crosses three places, each harder than the last: the farmyard,
+// the cornfield, and finally the farmer's kitchen, where the oven waits.
+export const STAGES = [
+  {
+    id: 'farmyard',
+    name: 'THE FARMYARD',
+    from: 0,
+    skyTop: '#f7b267',
+    skyMid: '#f4845f',
+    skyBottom: '#e3646e',
+    ground: '#7a4a21',
+    groundTop: '#a4713a',
+    hazards: ['fence', 'haybale', 'trap', 'dog', 'line'],
+    weights: [0.28, 0.22, 0.15, 0.18, 0.17],
+  },
+  {
+    id: 'cornfield',
+    name: 'THE CORNFIELD',
+    from: 420,
+    skyTop: '#f4845f',
+    skyMid: '#d95d6e',
+    skyBottom: '#8e4a7a',
+    ground: '#6b3d1c',
+    groundTop: '#96602f',
+    hazards: ['fence', 'haybale', 'trap', 'dog', 'pumpkin', 'knife', 'line'],
+    weights: [0.18, 0.15, 0.12, 0.14, 0.13, 0.15, 0.13],
+  },
+  {
+    id: 'kitchen',
+    name: "THE FARMER'S KITCHEN",
+    from: 950,
+    skyTop: '#5d3a5e',
+    skyMid: '#7a4a56',
+    skyBottom: '#a85f4e',
+    ground: '#4a2c22',
+    groundTop: '#6e4433',
+    hazards: ['oven', 'knife', 'pumpkin', 'trap', 'dog', 'fence'],
+    weights: [0.30, 0.24, 0.14, 0.12, 0.10, 0.10],
+  },
+];
+
+export function stageFor(distanceMeters) {
+  let stage = STAGES[0];
+  for (const candidate of STAGES) {
+    if (distanceMeters >= candidate.from) stage = candidate;
+  }
+  return stage;
+}
+
+export function stageIndexFor(distanceMeters) {
+  return STAGES.indexOf(stageFor(distanceMeters));
+}
