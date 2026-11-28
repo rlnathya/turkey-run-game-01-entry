@@ -25,10 +25,10 @@ http://localhost:8080). Keyboard + mouse, no network, no build step.
 ## The game
 
 Tom the turkey has one day before Thanksgiving, and the farmer has the
-oven on and the carving knife sharpened. Run 1500 m from the farmyard,
-through the cornfield, the farmer's kitchen, and the Thanksgiving table
-itself at dusk, to the safety of the forest — with the farmer always
-gaining on you.
+oven on and the carving knife sharpened. Run 2000 m from the farmyard,
+through the cornfield, the farmer's kitchen, the Thanksgiving table
+itself at dusk, the apple orchard, and the dawn road to the safety of
+the forest — with the farmer always gaining on you.
 
 - **A story to start**: "The Night Before" — the oven is warming, the
   knife is sharpened twice — then pick Tom's look: Headband Hero,
@@ -36,18 +36,26 @@ gaining on you.
 - **The farmer chases for real**: his gap shrinks as you run, he sprints
   in bursts, trips over hay bales, and searches the haystacks when you
   hide. Get caught (gap zero) or lose all 5 lives and it's dinner time.
-- **Hazards**: the hot oven, the dropping carving knife, fences, hay
-  bales, bear traps, the guard dog, rolling pumpkins, and the washing
-  line you must duck under.
+- **Hazards**: the hot oven (it glows and hisses 0.6 s before its fire
+  bites — and never arrives with company), the dropping carving knife,
+  fences, hay bales, bear traps, the guard dog, rolling pumpkins and
+  rolling pins, falling apples, and the washing line you must duck under.
 - **Pickups**: corn and golden feathers pull you ahead of the farmer;
-  pumpkin pie restores a life. Corn eaten in quick succession chains
-  into a combo that multiplies your score, up to double.
+  pumpkin pie restores a life. New: a feather shield that eats one hit,
+  and a corn magnet that pulls treats to you for 8 seconds. Corn eaten
+  in quick succession chains into a combo that multiplies your score,
+  up to double.
 - **Gobble Dash (SHIFT)**: a burst of speed with brief invulnerability —
   your escape button when the farmer is right behind you.
-- **Four stages** that grow harder: the farmyard, the cornfield, the
-  kitchen, and the Thanksgiving table at dusk, lit with candles and
-  string lights — with a title screen, story screen, HUD (score,
-  distance, lives, escape progress, dash meter, combo), pause, both end
+- **Two bosses**: the farmer's net (~1000 m) and the chef's cleaver
+  (~1850 m). Each is three waves of attacks that always flash their red
+  telegraph first — jump the low sweeps, duck the high ones, beat all
+  three waves and the boss goes down for +500.
+- **Six stages** that grow harder: the farmyard, the cornfield, the
+  kitchen, the Thanksgiving table at dusk, lit with candles and
+  string lights, the orchard at first light, and the dawn road — with a
+  title screen, story screen, HUD (score, distance, lives, escape
+  progress, dash meter, combo, shield/magnet, boss bar), pause, both end
   screens (CAUGHT / ESCAPED) with restart, best-score memory, feather
   bursts, running dust, screen shake, and synthesized WebAudio sound.
 - **The final 200 m**: the farmer stops pacing himself and hunts with

@@ -57,6 +57,59 @@ export function stageShot(game, name, seed) {
     return;
   }
 
+  if (name === 'boss') {
+    // Boss 1: the farmer's net, mid-fight — wave 2 of 3, the high sweep
+    // telegraphed in red with its DUCK! cue, Tom ready underneath.
+    game.startRun();
+    game.distance = 1000;
+    game.score = 2900;
+    game.lives = 4;
+    game.cornCollected = 14;
+    game.dodges = 22;
+    game.farmer.gap = 7;
+    game.farmer.state = 'chase';
+    game.scrollSpeed = 0;
+    game.boss.start('net');
+    game.boss.wave = 2;
+    game.boss.beginWave();
+    game.turkey.costume = 'headband';
+    game.costume = 'headband';
+    game.particles.puffDust(game.turkey.x, GROUND_Y, 4);
+    return;
+  }
+
+  if (name === 'orchard') {
+    // Stage 5: the orchard at first light — an apple dropping with its
+    // shadow on the ground, a rolling pin trundling in, Tom shielded and
+    // magnetised after beating the first boss.
+    game.startRun();
+    game.distance = 1620;
+    game.score = 4100;
+    game.lives = 3;
+    game.cornCollected = 20;
+    game.dodges = 33;
+    game.bossesBeaten = 1;
+    game.boss1Done = true;
+    game.farmer.gap = 5.5;
+    game.farmer.state = 'chase';
+    game.scrollSpeed = 520;
+    game.turkey.shield = true;
+    game.turkey.magnetTimer = 5.2;
+    const apple = game.world.makeHazard('apple', 760);
+    apple.y = 240;
+    game.world.hazards.push(apple);
+    game.world.hazards.push(game.world.makeHazard('pin', 1060));
+    game.world.hazards.push(game.world.makeHazard('fence', 1200));
+    game.world.pickups.push(game.world.makePickup(840, GROUND_Y - 150, 'corn'));
+    game.world.pickups.push(game.world.makePickup(890, GROUND_Y - 150, 'corn'));
+    game.world.pickups.push(game.world.makePickup(940, GROUND_Y - 150, 'magnet'));
+    game.turkey.y = GROUND_Y - 90;
+    game.turkey.vy = -260;
+    game.turkey.onGround = false;
+    game.turkey.jumpsUsed = 1;
+    return;
+  }
+
   if (name === 'dusk') {
     // The fourth stage: the Thanksgiving table at dusk, candles lit,
     // string lights overhead, the oven waiting down the table.
@@ -167,11 +220,14 @@ export function stageShot(game, name, seed) {
   if (name === 'escaped') {
     game.startRun();
     game.distance = ESCAPE_DISTANCE;
-    game.score = 5210;
+    game.score = 7210;
     game.lives = 2;
-    game.cornCollected = 23;
-    game.feathersCollected = 4;
-    game.dodges = 41;
+    game.cornCollected = 31;
+    game.feathersCollected = 5;
+    game.dodges = 54;
+    game.bossesBeaten = 2;
+    game.boss1Done = true;
+    game.boss2Done = true;
     game.farmer.gap = 22;
     game.farmer.state = 'search';
     game.farmer.stateLabel = '';

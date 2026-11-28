@@ -10,6 +10,8 @@ import {
   DASH_SECONDS, DASH_SPEED_MULTIPLIER, DASH_COOLDOWN, DASH_INVULN_SECONDS,
   COMBO_WINDOW, COMBO_STEP, COMBO_MAX_BONUS,
   CLIMAX_FROM, CLIMAX_SHRINK_MULTIPLIER,
+  BOSS1_AT, BOSS2_AT, BOSS_BONUS, BOSS_GAP_GAIN,
+  MAGNET_SECONDS, MAGNET_RADIUS, SHIELD_SCORE, MAGNET_SCORE,
   COSTUMES,
   stageIndexFor,
   stageFor,
@@ -17,6 +19,7 @@ import {
 import { Turkey } from './turkey.js';
 import { Farmer } from './farmer.js';
 import { World } from './world.js';
+import { Boss } from './boss.js';
 import { Renderer, INTRO_CHIPS, INTRO_START_BUTTON } from './render.js';
 import { Particles, drawParticles } from './particles.js';
 import { SoundBank } from './audio.js';
@@ -32,6 +35,16 @@ export class Game {
     this.turkey = new Turkey();
     this.farmer = new Farmer();
     this.world = new World(random);
+    this.boss = new Boss();
+    this.boss1Done = false;
+    this.boss2Done = false;
+    this.bossesBeaten = 0;
+    this.deathCause = '';
+    this.lastDeathCause = '';
+    this.deathsByKind = {};
+    this.untelegraphedDeaths = 0;
+    this.shieldBlocks = 0;
+    this.magnetsUsed = 0;
     this.renderer = new Renderer();
     this.particles = new Particles(random);
     this.state = 'title'; // title | intro | playing | paused | caught | escaped
@@ -131,12 +144,25 @@ export class Game {
     this.dashesUsed = 0;
     this.climaxAnnounced = false;
     this.dustTimer = 0;
+    this.boss.reset();
+    this.boss1Done = false;
+    this.boss2Done = false;
+    this.bossesBeaten = 0;
+    this.deathCause = '';
+    this.lastDeathCause = '';
+    this.deathsByKind = {};
+    this.untelegraphedDeaths = 0;
+    this.shieldBlocks = 0;
+    this.magnetsUsed = 0;
     this.sounds.ensure();
     this.sounds.gobble();
   }
 
   endRun(escaped) {
     this.state = escaped ? 'escaped' : 'caught';
+    if (!escaped) {
+      this.deathCause = this.farmer.caught ? 'caught-by-farmer' : (this.lastDeathCause || 'unknown');
+    }
     this.saveBest();
     if (escaped) this.sounds.escaped();
     else this.sounds.caught();
@@ -147,8 +173,29 @@ export class Game {
     this.toastTimer = 1.6;
   }
 
-  loseLife(hazardKind) {
+  loseLife(hazardKind, hazard = null) {
     if (this.turkey.invulnerableTimer > 0) return;
+    // The feather shield eats exactly one hit, then pops — no life lost,
+    // no stumble, the farmer gains nothing.
+    if (this.turkey.shield) {
+      this.turkey.shield = false;
+      this.turkey.invulnerableTimer = 1.2;
+      this.shieldBlocks += 1;
+      this.particles.burstFeathers(this.turkey.x, this.turkey.y - 40, 10);
+      this.showToast('FEATHER SHIELD! That hit bounced right off!');
+      this.sounds.shieldPop();
+      return;
+    }
+    this.lastDeathCause = hazardKind;
+    this.deathsByKind[hazardKind] = (this.deathsByKind[hazardKind] || 0) + 1;
+    // The fairness ledger: a hit that arrived with no warning first.
+    // An oven still warming up, a knife still hanging, or a boss hit
+    // outside a strike can only happen if the telegraph contract broke.
+    // Every one of those is counted here; the target is zero, always.
+    if (hazard) {
+      if (hazardKind === 'oven' && hazard.warmupTimer > 0) this.untelegraphedDeaths += 1;
+      if (hazardKind === 'knife' && hazard.state === 'hanging') this.untelegraphedDeaths += 1;
+    }
     this.lives -= 1;
     this.turkey.stumble();
     this.farmer.gap = Math.max(0, this.farmer.gap - HIT_GAP_LOSS);
@@ -161,8 +208,36 @@ export class Game {
     else if (hazardKind === 'knife') this.showToast('THE KNIFE! That was inches away!');
     else if (hazardKind === 'dog') this.showToast('The guard dog nipped your tail!');
     else if (hazardKind === 'trap') this.showToast('A BEAR TRAP! Ouch!');
+    else if (String(hazardKind).startsWith('boss')) this.showToast('THE BOSS GOT YOU! Watch the red zones!');
     else this.showToast('OUCH! You stumbled — the farmer gains!');
     if (this.lives <= 0) this.endRun(false);
+  }
+
+  // A boss arena opens: the world holds still, old hazards scatter, and
+  // the duel begins. The farmer himself steps aside — he IS the first
+  // boss, net in hand, on the right of the arena.
+  startBoss(kind) {
+    this.boss.start(kind);
+    this.world.hazards.length = 0;
+    this.showToast(kind === 'net'
+      ? "BOSS: THE FARMER'S NET — watch the red zones, then JUMP or DUCK!"
+      : 'BOSS: CHEF CLEAVER — watch the red zones, then JUMP or DUCK!');
+    this.sounds.warn();
+  }
+
+  finishBoss() {
+    const kind = this.boss.kind;
+    if (kind === 'net') this.boss1Done = true;
+    else this.boss2Done = true;
+    this.bossesBeaten += 1;
+    this.score += BOSS_BONUS;
+    this.farmer.gap = Math.min(MAX_GAP, this.farmer.gap + BOSS_GAP_GAIN);
+    this.particles.burstFeathers(this.boss.x, GROUND_Y - 80, 20);
+    this.shake = 10;
+    this.showToast(kind === 'net'
+      ? 'HE TRIPPED OVER HIS OWN NET! +500 — RUN!'
+      : 'THE CHEF SLIPPED ON THE GRAVY! +500 — RUN!');
+    this.sounds.bossDown();
   }
 
   // Gobble Dash: a burst of speed with a short shield. It only fires when
@@ -242,6 +317,44 @@ export class Game {
     }
     if (this.input.mutePressed()) this.sounds.toggleMute();
 
+    // Boss arenas open at fixed distances: the net at the end of the
+    // kitchen, the cleaver on the dawn road. Each opens once.
+    if (!this.boss.active && !this.boss1Done && this.distance >= BOSS1_AT) this.startBoss('net');
+    if (!this.boss.active && !this.boss2Done && this.distance >= BOSS2_AT) this.startBoss('cleaver');
+
+    if (this.boss.active) {
+      // Boss fight: the world holds still — no scrolling, no distance,
+      // no farmer chase, no new hazards. Tom jumps and ducks in place
+      // while the boss walks its three telegraphed waves.
+      // Boss jumps are floatier (gravity x0.55, ~1.3 s of air): a jump
+      // started any time during the 0.7 s warning still clears the
+      // 0.45 s strike, so the natural reaction — jump when it flashes —
+      // is always the right one. Without this, an early jumper lands
+      // right as the strike lands, which reads as unfair.
+      if (this.input.jumpPressed()) this.turkey.jump(this.sounds);
+      if (this.input.dashPressed()) this.tryDash();
+      this.turkey.update(dt, 0, this.input.duckHeld(), 0.55);
+      this.world.update(dt, this.distance, 0, this.turkey.x, false);
+      const bossEvent = this.boss.update(dt);
+      if (bossEvent === 'warn') this.sounds.warn();
+      if (bossEvent === 'beaten') this.finishBoss();
+      const danger = this.boss.dangerBox();
+      if (danger && !this.turkey.hidden) {
+        const turkeyBox = this.world.turkeyBox(this.turkey);
+        if (World.overlaps(turkeyBox, danger)) {
+          this.loseLife(`boss-${this.boss.kind}`);
+          if (this.state !== 'playing') {
+            this.sounds.update(dt, true);
+            this.input.endFrame();
+            return;
+          }
+        }
+      }
+      this.sounds.update(dt, true);
+      this.input.endFrame();
+      return;
+    }
+
     const stageIdx = stageIndexFor(this.distance);
     const targetScroll = Math.min(MAX_SCROLL, BASE_SCROLL + this.distance * SCROLL_PER_METER);
     const stumbling = this.turkey.stumbleTimer > 0;
@@ -311,12 +424,18 @@ export class Game {
     const turkeyBox = this.world.turkeyBox(this.turkey);
     for (const hazard of this.world.hazards) {
       if (hazard.hit) continue;
+      // An oven warming up hisses its warning the moment it rolls into
+      // view — the glow, the sound, and the "!" are the telegraph.
+      if (hazard.kind === 'oven' && hazard.warmupTimer > 0 && !hazard.warned && hazard.x < VIEW_W) {
+        hazard.warned = true;
+        this.sounds.warn();
+      }
       const box = this.world.hazardBox(hazard);
       if (!box) continue;
       if (this.turkey.hidden) continue;
       if (World.overlaps(turkeyBox, box)) {
         hazard.hit = true;
-        this.loseLife(hazard.kind);
+        this.loseLife(hazard.kind, hazard);
         if (this.state !== 'playing') break;
       } else if (!hazard.passed && hazard.x + hazard.w / 2 < this.turkey.x - 40) {
         hazard.passed = true;
@@ -327,6 +446,21 @@ export class Game {
         if (this.dodges % 5 === 0) {
           this.showToast(`${this.dodges} clean dodges! The farmer is losing ground!`);
           this.sounds.dodge();
+        }
+      }
+    }
+
+    // The corn magnet pulls nearby treats toward Tom.
+    if (this.turkey.magnetTimer > 0) {
+      for (const pickup of this.world.pickups) {
+        if (pickup.taken) continue;
+        const dx = this.turkey.x - pickup.x;
+        const dy = (this.turkey.y - 40) - pickup.y;
+        const d = Math.hypot(dx, dy);
+        if (d < MAGNET_RADIUS && d > 1) {
+          const pull = 520 * dt;
+          pickup.x += (dx / d) * pull;
+          pickup.y += (dy / d) * pull;
         }
       }
     }
@@ -355,7 +489,18 @@ export class Game {
           this.farmer.gap = Math.min(MAX_GAP, this.farmer.gap + FEATHER_GAP_GAIN);
           this.showToast('GOLDEN FEATHER! +50 — the farmer loses you in the leaves!');
           this.sounds.feather();
-        } else {
+        } else if (pickup.kind === 'shield') {
+          this.turkey.shield = true;
+          this.score += SHIELD_SCORE;
+          this.showToast('FEATHER SHIELD! One free hit — wear it well!');
+          this.sounds.feather();
+        } else if (pickup.kind === 'magnet') {
+          this.turkey.magnetTimer = MAGNET_SECONDS;
+          this.magnetsUsed += 1;
+          this.score += MAGNET_SCORE;
+          this.showToast('CORN MAGNET! Treats fly to you for 8 seconds!');
+          this.sounds.feather();
+        } else if (pickup.kind === 'pie') {
           this.lives = Math.min(START_LIVES, this.lives + 1);
           this.score += PIE_SCORE;
           this.showToast('PUMPKIN PIE! +1 life. Sweet revenge.');
@@ -398,7 +543,10 @@ export class Game {
     for (const pickup of this.world.pickups) this.renderer.drawPickup(ctx, pickup);
     for (const hazard of this.world.hazards) this.renderer.drawHazard(ctx, hazard);
 
-    this.farmer.draw(ctx, this.time);
+    // During a boss fight the farmer steps off-screen — he IS the first
+    // boss, net in hand on the right of the arena, so one farmer is enough.
+    if (!this.boss.active) this.farmer.draw(ctx, this.time);
+    if (this.boss.active) this.renderer.drawBoss(ctx, this.boss, this.time);
     this.turkey.draw(ctx, this.time);
     drawParticles(ctx, this.particles);
 
@@ -414,7 +562,6 @@ export class Game {
   }
 
   currentStage() {
-    const { stageFor } = Game.stageModule;
     return stageFor(this.distance);
   }
 

@@ -2,7 +2,7 @@
 // One clear job: spawning hazards and treats, moving them, telling the
 // game when one is dodged or collected, and remembering the scenery.
 
-import { GROUND_Y, VIEW_W, STAGES, stageFor, stageIndexFor, SPAWN_EVERY_START, SPAWN_EVERY_END, CLIMAX_FROM } from './config.js';
+import { GROUND_Y, VIEW_W, STAGES, stageFor, stageIndexFor, SPAWN_EVERY_START, SPAWN_EVERY_END, CLIMAX_FROM, ESCAPE_DISTANCE, OVEN_WARMUP_SECONDS, OVEN_WIDTH } from './config.js';
 
 function pickWeighted(list, weights, random) {
   let total = 0;
@@ -71,7 +71,17 @@ export class World {
         // it, or jump over the whole thing.
         return { ...base, w: 60, h: 140, y: GROUND_Y };
       case 'oven':
-        return { ...base, w: 128, h: 158, y: GROUND_Y, flame: 0 };
+        // The oven telegraphs: it arrives cold-ish, glowing and hissing
+        // for OVEN_WARMUP_SECONDS, and only then does its fire bite.
+        return { ...base, w: OVEN_WIDTH, h: 158, y: GROUND_Y, flame: 0, warmupTimer: OVEN_WARMUP_SECONDS };
+      case 'pin':
+        // A rolling pin trundling along the ground: jump clean over it.
+        return { ...base, w: 70, h: 34, y: GROUND_Y, speed: 40, roll: 0 };
+      case 'apple':
+        // An apple drops out of the orchard trees: a shadow on the ground
+        // warns where it will land, then it sits there as a small bump
+        // to jump over. It is harmless while it falls.
+        return { ...base, w: 36, h: 36, y: -40, state: 'falling', fallSpeed: 950, restTimer: 0 };
       default:
         return { ...base, w: 50, h: 60, y: GROUND_Y };
     }
@@ -87,10 +97,16 @@ export class World {
     const x = VIEW_W + 120 + this.random() * 160;
     this.hazards.push(this.makeHazard(kind, x));
 
+    // Fairness rule: an oven never arrives with company. A second hazard
+    // or a climax dog in the same window is what made the late game feel
+    // unfair, so when the first hazard is an oven, it travels alone.
+    if (kind === 'oven') return;
+
     // A second, smaller hazard sometimes trails the first late in the run,
     // always far enough behind that a landing turkey can jump again.
     if (distanceMeters > 700 && this.random() < 0.16) {
       const kind2 = pickWeighted(stage.hazards, stage.weights, this.random);
+      if (kind2 === 'oven') return;
       this.hazards.push(this.makeHazard(kind2, x + 400 + this.random() * 140));
     }
 
@@ -101,22 +117,24 @@ export class World {
     }
   }
 
-  update(dt, distanceMeters, scrollSpeed, turkeyX) {
+  update(dt, distanceMeters, scrollSpeed, turkeyX, allowSpawn = true) {
     this.scrollX += scrollSpeed * dt;
     const stageIdx = stageIndexFor(distanceMeters);
-    const progress = Math.min(1, distanceMeters / 1500);
+    const progress = Math.min(1, distanceMeters / ESCAPE_DISTANCE);
     const spawnEvery = SPAWN_EVERY_START - (SPAWN_EVERY_START - SPAWN_EVERY_END) * progress;
 
+    // No spawning during a boss fight: the arena stays clean.
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0) {
+    if (allowSpawn && this.spawnTimer <= 0) {
       this.spawn(distanceMeters, scrollSpeed);
       this.spawnTimer = spawnEvery * (0.85 + this.random() * 0.4);
     }
 
     this.pickupTimer -= dt;
-    if (this.pickupTimer <= 0) {
+    if (allowSpawn && this.pickupTimer <= 0) {
       const roll = this.random();
-      const kind = roll < 0.58 ? 'corn' : roll < 0.85 ? 'feather' : 'pie';
+      const kind = roll < 0.50 ? 'corn' : roll < 0.72 ? 'feather' : roll < 0.82 ? 'pie'
+        : roll < 0.90 ? 'shield' : 'magnet';
       const y = kind === 'corn' && this.random() < 0.5
         ? GROUND_Y - 40
         : GROUND_Y - 130 - this.random() * 90;
@@ -166,11 +184,13 @@ export class World {
         if (hazard.state === 'hanging') {
           hazard.dropTimer += dt;
           const near = hazard.x - turkeyX;
-          if (near < 320 && near > -40) {
+          // Drops a little earlier than v2 (400 px instead of 320) so the
+          // player sees it fall and can plan the landing, not just react.
+          if (near < 400 && near > -40) {
             hazard.state = 'dropping';
           }
         } else if (hazard.state === 'dropping') {
-          hazard.y += 1500 * dt;
+          hazard.y += 1200 * dt;
           if (hazard.y >= GROUND_Y - hazard.h) {
             hazard.y = GROUND_Y - hazard.h;
             hazard.state = 'stuck';
@@ -178,7 +198,10 @@ export class World {
           }
         } else if (hazard.state === 'stuck') {
           hazard.stuckTimer += dt;
-          if (hazard.stuckTimer > 1.2) {
+          // The blade sticks for less than a second: a knife that drops
+          // early rises again before Tom gets there, so only a late drop
+          // demands a jump — and the jump window is always visible.
+          if (hazard.stuckTimer > 0.9) {
             hazard.state = 'rising';
           }
         } else if (hazard.state === 'rising') {
@@ -188,7 +211,26 @@ export class World {
           }
         }
       }
-      if (hazard.kind === 'oven') hazard.flame = Math.sin(hazard.anim * 11) * 0.5 + 0.5;
+      if (hazard.kind === 'oven') {
+        hazard.flame = Math.sin(hazard.anim * 11) * 0.5 + 0.5;
+        if (hazard.warmupTimer > 0) hazard.warmupTimer -= dt;
+      }
+      if (hazard.kind === 'pin') {
+        speed += hazard.speed;
+        hazard.roll += dt * 9;
+      }
+      if (hazard.kind === 'apple') {
+        if (hazard.state === 'falling') {
+          hazard.y += hazard.fallSpeed * dt;
+          if (hazard.y >= GROUND_Y - hazard.h) {
+            hazard.y = GROUND_Y - hazard.h;
+            hazard.state = 'rest';
+            hazard.restTimer = 0;
+          }
+        } else {
+          hazard.restTimer += dt;
+        }
+      }
       hazard.x -= speed * dt;
     }
     this.hazards = this.hazards.filter((h) => h.x > -220 && h.state !== 'gone');
@@ -206,10 +248,14 @@ export class World {
   }
 
   // Hit box of a hazard in screen coordinates. Returns null when the
-  // hazard is not dangerous right now (a knife still hanging, for example).
+  // hazard is not dangerous right now (a knife still hanging or falling,
+  // an oven still warming up, an apple still in the air).
   hazardBox(hazard) {
     if (hazard.kind === 'knife') {
-      if (hazard.state !== 'dropping' && hazard.state !== 'stuck') return null;
+      // Only the stuck blade cuts. The fall itself is the warning — a
+      // dropping blade must never punish a turkey for jumping over it,
+      // so it has no hit box until it sticks in the dirt.
+      if (hazard.state !== 'stuck') return null;
       return { x: hazard.x - 14, y: hazard.y, w: 28, h: hazard.h };
     }
     if (hazard.kind === 'line') {
@@ -221,8 +267,17 @@ export class World {
       return { x: hazard.x - 24, y: GROUND_Y - 18, w: 48, h: 18 };
     }
     if (hazard.kind === 'oven') {
-      // The oven's mouth breathes fire: its danger zone is wider than its body.
-      return { x: hazard.x - 58, y: GROUND_Y - hazard.h, w: 116, h: hazard.h };
+      // Still warming up: the fire is only a glow and a hiss, not a hit.
+      // The danger zone only switches on once the warmup has run out,
+      // so an oven can never hurt Tom without its warning first.
+      if (hazard.warmupTimer > 0) return null;
+      return { x: hazard.x - 50, y: GROUND_Y - hazard.h, w: 100, h: hazard.h };
+    }
+    if (hazard.kind === 'apple') {
+      // A falling apple is harmless — the warning is its shadow. Only a
+      // landed apple is a bump to jump over.
+      if (hazard.state !== 'rest') return null;
+      return { x: hazard.x - 18, y: GROUND_Y - hazard.h, w: 36, h: hazard.h };
     }
     return { x: hazard.x - hazard.w / 2, y: GROUND_Y - hazard.h, w: hazard.w, h: hazard.h };
   }

@@ -24,6 +24,8 @@ export class Turkey {
     this.squash = 0;
     this.costume = 'headband'; // headband | pilgrim | chef | hero
     this.dashTimer = 0; // >0 while a Gobble Dash is carrying Tom forward
+    this.shield = false; // a feather shield eats exactly one hit, then pops
+    this.magnetTimer = 0; // >0 while the corn magnet pulls treats in
   }
 
   get width() {
@@ -76,8 +78,9 @@ export class Turkey {
     this.onGround = true;
   }
 
-  update(dt, scrollSpeed, duckHeld) {
+  update(dt, scrollSpeed, duckHeld, gravityScale = 1) {
     this.invulnerableTimer = Math.max(0, this.invulnerableTimer - dt);
+    this.magnetTimer = Math.max(0, this.magnetTimer - dt);
     if (this.stumbleTimer > 0) this.stumbleTimer -= dt;
 
     if (this.hidden) {
@@ -92,7 +95,7 @@ export class Turkey {
     this.squash *= Math.pow(0.02, dt);
     if (Math.abs(this.squash) < 0.01) this.squash = 0;
 
-    this.vy += GRAVITY * dt;
+    this.vy += GRAVITY * gravityScale * dt;
     this.y += this.vy * dt;
     if (this.y >= GROUND_Y) {
       if (!this.onGround) {
@@ -115,6 +118,38 @@ export class Turkey {
 
     ctx.save();
     ctx.translate(this.x, this.y + bob);
+
+    // The feather shield: a ring of golden feathers circling Tom.
+    if (this.shield) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 210, 63, 0.9)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -40, 58 + Math.sin(time * 5) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd23f';
+      for (let i = 0; i < 5; i++) {
+        const a = time * 2 + (i * Math.PI * 2) / 5;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(a) * 58, -40 + Math.sin(a) * 58, 5, 9, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // The corn magnet hums: little red sparks orbit Tom while it lasts.
+    if (this.magnetTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(230, 57, 70, 0.9)';
+      for (let i = 0; i < 3; i++) {
+        const a = time * 6 + (i * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 46, -40 + Math.sin(a) * 46, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     ctx.scale(squashX, stretch);
 
     const legSwing = this.onGround ? Math.sin(this.runCycle * 2) * 14 : 8;

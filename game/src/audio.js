@@ -118,6 +118,25 @@ export class SoundBank {
     this.tone(523, 0.2, 'square', 0.11, 0.32);
   }
 
+  // The telegraph sting: an oven warming up or a boss winding up.
+  // Short, sharp, always before the danger — never after it.
+  warn() {
+    this.tone(880, 0.09, 'square', 0.10);
+    this.tone(880, 0.09, 'square', 0.10, 0.12);
+  }
+
+  // The feather shield popping: a bright little chime.
+  shieldPop() {
+    this.tone(1318, 0.1, 'triangle', 0.12);
+    this.tone(1760, 0.16, 'triangle', 0.11, 0.08);
+  }
+
+  // A boss goes down: a quick triumphant riff.
+  bossDown() {
+    [523, 659, 784, 1046].forEach((freq, i) => this.tone(freq, 0.16, 'triangle', 0.13, i * 0.09));
+    this.noise(0.3, 0.06, 0.1, 2400);
+  }
+
   hide() {
     this.noise(0.35, 0.08, 0, 900);
     this.tone(300, 0.3, 'sine', 0.06, 0, 180);
